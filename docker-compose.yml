@@ -1,0 +1,98 @@
+services:
+  rooms:
+    build: ./rooms
+    container_name: rooms-service
+    environment:
+      DATABASE_URL: postgresql+psycopg2://rooms:rooms@rooms-db:5432/rooms
+      REQUEST_TIMEOUT_SECONDS: "5"
+    depends_on:
+      rooms-db:
+        condition: service_healthy
+    ports:
+      - "5001:5000"
+
+  rooms-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: rooms
+      POSTGRES_PASSWORD: rooms
+      POSTGRES_DB: rooms
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rooms"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - rooms-data:/var/lib/postgresql/data
+
+  bookings:
+    build: ./bookings
+    container_name: bookings-service
+    environment:
+      DATABASE_URL: postgresql+psycopg2://bookings:bookings@bookings-db:5432/bookings
+      ROOMS_SERVICE_URL: http://rooms:5000
+      NOTIFICATIONS_SERVICE_URL: http://notifications:5000
+      REQUEST_TIMEOUT_SECONDS: "5"
+    depends_on:
+      bookings-db:
+        condition: service_healthy
+      rooms:
+        condition: service_started
+      notifications:
+        condition: service_started
+    ports:
+      - "5002:5000"
+
+  bookings-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: bookings
+      POSTGRES_PASSWORD: bookings
+      POSTGRES_DB: bookings
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookings"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - bookings-data:/var/lib/postgresql/data
+
+  notifications:
+    build: ./notifications
+    container_name: notifications-service
+    environment:
+      DATABASE_URL: postgresql+psycopg2://notifications:notifications@notifications-db:5432/notifications
+      REQUEST_TIMEOUT_SECONDS: "5"
+    depends_on:
+      notifications-db:
+        condition: service_healthy
+    ports:
+      - "5003:5000"
+
+  notifications-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: notifications
+      POSTGRES_DB: notifications
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notifications"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - notifications-data:/var/lib/postgresql/data
+
+  frontend:
+    build: ./frontend
+    container_name: frontend-service
+    ports:
+      - "5004:5000"
+    depends_on:
+      - rooms
+      - bookings
+
+volumes:
+  rooms-data:
+  bookings-data:
+  notifications-data:
