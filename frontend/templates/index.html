@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Бронирование переговорных</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .container { max-width: 800px; margin: auto; }
+        .card { border: 1px solid #ccc; padding: 15px; margin-bottom: 15px; border-radius: 5px; }
+        input, button { padding: 8px; margin: 5px 0; }
+        button { background-color: #007bff; color: white; border: none; cursor: pointer; }
+        button:hover { background-color: #0056b3; }
+        .error { color: red; }
+        .success { color: green; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Бронирование переговорных</h1>
+        
+        <!-- Список комнат -->
+        <div class="card">
+            <h2>Доступные комнаты</h2>
+            <button onclick="loadRooms()">Обновить список</button>
+            <ul id="rooms-list"></ul>
+        </div>
+
+        <!-- Форма бронирования -->
+        <div class="card">
+            <h2>Забронировать</h2>
+            <form id="booking-form">
+                <div>
+                    <label>ID Комнаты:</label><br>
+                    <input type="number" id="room_id" required value="1">
+                </div>
+                <div>
+                    <label>Начало (в формате UTC):</label><br>
+                    <input type="datetime-local" id="starts_at" required>
+                </div>
+                <div>
+                    <label>Конец (в формате UTC):</label><br>
+                    <input type="datetime-local" id="ends_at" required>
+                </div>
+                <div>
+                    <label>Кол-во участников:</label><br>
+                    <input type="number" id="attendees_count" required value="4">
+                </div>
+                <button type="submit">Забронировать</button>
+            </form>
+            <div id="booking-result"></div>
+        </div>
+    </div>
+
+    <script>
+        const ROOMS_API = "http://localhost:5001/api/v1/rooms";
+        const BOOKINGS_API = "http://localhost:5002/api/v1/bookings";
+
+        // Загрузка комнат
+        async function loadRooms() {
+            const list = document.getElementById("rooms-list");
+            list.innerHTML = "Загрузка...";
+            try {
+                const response = await fetch(ROOMS_API);
+                const rooms = await response.json();
+                list.innerHTML = rooms.map(r => 
+                    `<li><b>ID: ${r.id}</b> — ${r.name} (Вместимость: ${r.capacity}, Статус: ${r.status})</li>`
+                ).join("");
+            } catch (e) {
+                list.innerHTML = `<span class="error">Ошибка загрузки комнат: ${e.message}</span>`;
+            }
+        }
+
+        // Отправка брони
+        document.getElementById("booking-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const resultDiv = document.getElementById("booking-result");
+            resultDiv.innerHTML = "Отправка...";
+            
+            // Формируем ISO строку с 'Z' в конце для UTC
+            const starts = new Date(document.getElementById("starts_at").value).toISOString();
+            const ends = new Date(document.getElementById("ends_at").value).toISOString();
+
+            const payload = {
+                booking_reference: "BOOK-" + Date.now(),
+                organizer_reference: "employee-ui",
+                room_id: parseInt(document.getElementById("room_id").value),
+                starts_at: starts,
+                ends_at: ends,
+                attendees_count: parseInt(document.getElementById("attendees_count").value)
+            };
+
+            try {
+                const response = await fetch(BOOKINGS_API, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    resultDiv.innerHTML = `<span class="success">Успешно! Бронь ID: ${data.id}, Статус: ${data.status}</span>`;
+                } else {
+                    resultDiv.innerHTML = `<span class="error">Ошибка: ${data.error.message} (${data.error.code})</span>`;
+                }
+            } catch (e) {
+                resultDiv.innerHTML = `<span class="error">Ошибка сети: ${e.message}</span>`;
+            }
+        });
+
+        // Загружаем комнаты при старте
+        loadRooms();
+    </script>
+</body>
+</html>
